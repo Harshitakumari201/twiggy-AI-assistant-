@@ -67,8 +67,29 @@ app.add_middleware(_MCPTrailingSlashMiddleware)
 
 
 @app.get("/api/health", tags=["health"])
-async def health_check() -> dict[str, str]:
-    return {"status": "ok", "service": "twiggy-genie-api"}
+async def health_check() -> dict[str, object]:
+    from sqlalchemy import text
+
+    from app.core.db import get_session_factory
+
+    db_status = "ok"
+    restaurants = None
+    try:
+        async with get_session_factory()() as session:
+            await session.execute(text("SELECT 1"))
+            try:
+                restaurants = (await session.execute(text("SELECT count(*) FROM restaurants"))).scalar_one()
+            except Exception:
+                restaurants = None
+    except Exception as exc:
+        db_status = f"error: {type(exc).__name__}"
+
+    return {
+        "status": "ok" if db_status == "ok" else "degraded",
+        "service": "twiggy-genie-api",
+        "db": db_status,
+        "restaurants": restaurants,
+    }
 
 
 # REST routers

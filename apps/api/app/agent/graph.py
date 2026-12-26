@@ -19,7 +19,7 @@ from app.agent.llm import get_llm
 from app.agent.prompts import build_system_prompt
 from app.agent.tools import build_mcp_langchain_tools
 from app.core.config import get_settings
-from app.core.db import get_session_factory
+from app.core.db import get_session_factory, normalize_sync_database_url
 from app.models.entities import User
 from app.services import commerce
 
@@ -35,13 +35,12 @@ async def init_checkpointer() -> BaseCheckpointSaver:
     global _checkpointer, _postgres_cm
     settings = get_settings()
 
-    if settings.checkpointer_backend.lower() == "postgres" and settings.database_url_sync.startswith(
-        "postgresql"
-    ):
+    sync_url = normalize_sync_database_url(settings.database_url_sync or settings.database_url)
+    if settings.checkpointer_backend.lower() == "postgres" and sync_url.startswith("postgresql"):
         try:
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-            _postgres_cm = AsyncPostgresSaver.from_conn_string(settings.database_url_sync)
+            _postgres_cm = AsyncPostgresSaver.from_conn_string(sync_url)
             saver = await _postgres_cm.__aenter__()
             await saver.setup()
             _checkpointer = saver
