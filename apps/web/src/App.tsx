@@ -233,7 +233,7 @@ export default function App() {
       } catch {
         if (active) {
           setBootError(
-            'Could not reach Twiggy Genie API on /api. Make sure PostgreSQL and FastAPI are running on port 8000.',
+            'Could not reach Twiggy Genie API on /api. Please make sure the API service and PostgreSQL database are running.',
           )
         }
       } finally {
