@@ -1,0 +1,31 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+myenv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / pnpm
+node_modules/
+apps/web/dist/
+apps/web/.vite/
+*.tsbuildinfo
+.pnpm-store/
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Eval outputs (keep committed markdown if desired)
+apps/api/eval_results_*.json
