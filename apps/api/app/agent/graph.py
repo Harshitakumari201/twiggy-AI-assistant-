@@ -438,7 +438,21 @@ async def stream_genie_events(
         }
     except Exception as exc:
         logger.exception("Error during Genie stream for thread %s", active_thread_id)
-        yield {"event": "error", "data": json.dumps({"message": str(exc)})}
+        err_text = str(exc)
+        if "503" in err_text or "UNAVAILABLE" in err_text or "high demand" in err_text.lower():
+            friendly = (
+                "Genie is briefly busy because the AI provider is experiencing high demand. "
+                "Please send your message again in a few seconds!"
+            )
+            yield {"event": "error", "data": json.dumps({"message": friendly})}
+        elif "429" in err_text or "RESOURCE_EXHAUSTED" in err_text:
+            friendly = (
+                "Too many requests right now (free-tier rate limit). "
+                "Please wait ~15 seconds and try again!"
+            )
+            yield {"event": "error", "data": json.dumps({"message": friendly})}
+        else:
+            yield {"event": "error", "data": json.dumps({"message": err_text})}
         yield {
             "event": "done",
             "data": json.dumps({"thread_id": active_thread_id, "tool_calls": tool_calls_count}),

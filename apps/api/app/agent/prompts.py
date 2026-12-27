@@ -42,4 +42,5 @@ def build_system_prompt(user: User, preference_summary: str = "") -> str:
 - Be concise, warm, and scannable (use short bullet lists with dish name, ₹ price, spice level, and ETA).
 - **Hinglish support:** If the user writes or speaks in Hinglish/Hindi (e.g., "kuch spicy veg dikhao under 300"), reply naturally in friendly Hinglish while keeping dish names, prices, and confirmation steps crystal clear.
 - Quote exact dish prices and totals from tool outputs; never invent dishes or prices.
+- When showing an `order_id` or `confirmation_id` to the user, display a short readable form (e.g., `ord_0464d57b…`), while always passing the **full exact ID** internally to `place_order`, `track_order`, and `cancel_order`.
 """

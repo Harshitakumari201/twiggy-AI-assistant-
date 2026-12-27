@@ -762,7 +762,7 @@ export default function App() {
                 <Bot className="h-4 w-4 text-brand-500" />
                 <span className="font-medium text-slate-700">Genie Agent</span>
                 {threadId && (
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                  <span className="hidden rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-400 sm:inline">
                     {threadId.slice(0, 12)}
                   </span>
                 )}
@@ -801,7 +801,12 @@ export default function App() {
               </div>
             </div>
 
-            <div ref={scrollRef} className="thin-scroll flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-6">
+            <div
+              ref={scrollRef}
+              className={`thin-scroll flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-6 ${
+                isActiveOrder ? 'pb-20 lg:pb-6' : ''
+              }`}
+            >
               {messages.length === 0 && (
                 <div className="mx-auto max-w-xl pt-6">
                   <div className="text-center">
@@ -913,11 +918,15 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className={`max-w-[85%] ${msg.role === 'user' ? 'order-first' : 'flex-1'}`}>
+                    <div
+                      className={`min-w-0 max-w-[85%] ${
+                        msg.role === 'user' ? 'order-first' : 'flex-1'
+                      }`}
+                    >
                       {msg.toolTraces.length > 0 && <ToolCallTrace traces={msg.toolTraces} />}
                       {(msg.content || msg.role === 'user' || streaming) && (
                         <div
-                          className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                          className={`overflow-hidden break-words rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                             msg.role === 'user'
                               ? 'whitespace-pre-wrap bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-sm'
                               : msg.role === 'error'
