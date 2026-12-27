@@ -10,6 +10,7 @@ import json
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import select
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -250,10 +251,18 @@ class MCPAuthMiddleware:
 
 def build_mcp_asgi_app() -> ASGIApp:
     """Return the authenticated Streamable HTTP ASGI application for mounting at /mcp."""
+    # Remote HTTPS deployments (e.g. Vercel) receive requests under public Host headers
+    # rather than localhost; authentication is strictly enforced via Bearer JWT middleware.
+    transport_security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=False,
+        validate_host=False,
+        validate_origin=False,
+    )
     raw_app = mcp_server.streamable_http_app(
         streamable_http_path="/",
         json_response=True,
         stateless_http=True,
+        transport_security=transport_security,
     )
     return MCPAuthMiddleware(raw_app)
 
