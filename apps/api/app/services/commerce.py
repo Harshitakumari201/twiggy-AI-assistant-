@@ -39,7 +39,7 @@ from app.services.guardrails import (
     is_dish_allowed_for_diet,
     sanitize_untrusted_text,
 )
-from app.services.simulator import order_simulator
+from app.services.simulator import compute_simulated_status, order_simulator
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -698,6 +698,16 @@ async def place_order(
     )
 
 
+async def _sync_order_status(db: AsyncSession, order: Order) -> bool:
+    """Advance an active order based on elapsed time (serverless-safe). Returns True if changed."""
+    expected = compute_simulated_status(order.status, order.created_at)
+    if expected != order.status:
+        order.status = expected
+        order.updated_at = datetime.now(UTC)
+        return True
+    return False
+
+
 async def list_orders(db: AsyncSession, user: User) -> list[OrderDTO]:
     stmt = (
         select(Order)
@@ -706,6 +716,12 @@ async def list_orders(db: AsyncSession, user: User) -> list[OrderDTO]:
         .order_by(Order.created_at.desc())
     )
     orders = (await db.execute(stmt)).scalars().all()
+    changed = False
+    for order in orders:
+        if await _sync_order_status(db, order):
+            changed = True
+    if changed:
+        await db.commit()
     return [_serialize_order(o) for o in orders]
 
 
@@ -778,6 +794,9 @@ async def track_order(db: AsyncSession, user: User, *, order_id: str) -> OrderDT
             http_status=403,
             details={"order_id": order_id},
         )
+    if await _sync_order_status(db, order):
+        await db.commit()
+        await db.refresh(order)
     return _serialize_order(order)
 
 
@@ -800,6 +819,9 @@ async def cancel_order(db: AsyncSession, user: User, *, order_id: str) -> Cancel
             http_status=403,
             details={"order_id": order_id},
         )
+    if await _sync_order_status(db, order):
+        await db.commit()
+        await db.refresh(order)
     if order.status not in {"PLACED", "ACCEPTED"}:
         raise GuardrailError(
             code="CANNOT_CANCEL",

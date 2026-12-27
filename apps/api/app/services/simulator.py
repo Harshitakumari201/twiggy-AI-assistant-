@@ -27,6 +27,39 @@ ORDER_PROGRESSION: tuple[str, ...] = (
 TERMINAL_STATUSES: frozenset[str] = frozenset({"DELIVERED", "CANCELLED"})
 
 
+def compute_simulated_status(
+    current_status: str,
+    created_at: datetime,
+    *,
+    now: datetime | None = None,
+    step_seconds: float | None = None,
+) -> str:
+    """Compute order status deterministically from elapsed time since creation.
+
+    Ensures order progression works reliably on both long-running servers and
+    stateless serverless platforms (e.g. Vercel) where background tasks don't persist.
+    """
+    if current_status in TERMINAL_STATUSES:
+        return current_status
+
+    delay = max(
+        float(step_seconds if step_seconds is not None else get_settings().order_sim_step_seconds),
+        1.0,
+    )
+    created_utc = created_at.replace(tzinfo=UTC) if created_at.tzinfo is None else created_at.astimezone(UTC)
+    now_utc = (now or datetime.now(UTC))
+    elapsed = max(0.0, (now_utc - created_utc).total_seconds())
+    idx = min(int(elapsed // delay), len(ORDER_PROGRESSION) - 1)
+    expected = ORDER_PROGRESSION[idx]
+
+    # Never move backward if current_status was already advanced ahead
+    try:
+        current_idx = ORDER_PROGRESSION.index(current_status)
+    except ValueError:
+        return expected
+    return ORDER_PROGRESSION[max(current_idx, idx)]
+
+
 class OrderSimulator:
     """Advances placed orders through lifecycle statuses on a background timer."""
 

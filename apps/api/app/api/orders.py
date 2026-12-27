@@ -84,6 +84,8 @@ async def stream_order_status(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> EventSourceResponse:
+    from app.core.db import get_session_factory
+
     try:
         order = await commerce.track_order(db, user, order_id=order_id)
     except GuardrailError as err:
@@ -91,6 +93,7 @@ async def stream_order_status(
 
     async def event_generator() -> AsyncGenerator[dict[str, str], None]:
         queue = order_simulator.subscribe(order_id)
+        last_status = order.status
         try:
             initial = {
                 "order_id": order.id,
@@ -100,20 +103,40 @@ async def stream_order_status(
                 "updated_at": order.updated_at.isoformat(),
             }
             yield {"event": "status", "data": json.dumps(initial)}
-            if order.status in TERMINAL_STATUSES:
+            if last_status in TERMINAL_STATUSES:
                 return
 
-            while True:
+            # Poll every 3s for elapsed-time status changes AND listen to pub/sub pushes.
+            # This guarantees live status transitions on both local servers and Vercel serverless.
+            session_factory = get_session_factory()
+            for _ in range(18):  # ~54s max per SSE connection; client auto-reconnects seamlessly
                 if await request.is_disconnected():
                     break
                 try:
-                    event = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    event = await asyncio.wait_for(queue.get(), timeout=3.0)
+                    new_status = event.get("status")
+                    if new_status and new_status != last_status:
+                        last_status = new_status
+                        yield {"event": "status", "data": json.dumps(event)}
+                        if last_status in TERMINAL_STATUSES:
+                            return
                 except TimeoutError:
-                    yield {"event": "ping", "data": "{}"}
-                    continue
-                yield {"event": "status", "data": json.dumps(event)}
-                if event.get("status") in TERMINAL_STATUSES:
-                    break
+                    async with session_factory() as poll_db:
+                        latest = await commerce.track_order(poll_db, user, order_id=order_id)
+                    if latest.status != last_status:
+                        last_status = latest.status
+                        payload = {
+                            "order_id": latest.id,
+                            "status": latest.status,
+                            "eta_mins": latest.eta_mins,
+                            "total_inr": latest.total_inr,
+                            "updated_at": latest.updated_at.isoformat(),
+                        }
+                        yield {"event": "status", "data": json.dumps(payload)}
+                        if last_status in TERMINAL_STATUSES:
+                            return
+                    else:
+                        yield {"event": "ping", "data": "{}"}
         finally:
             order_simulator.unsubscribe(order_id, queue)
 

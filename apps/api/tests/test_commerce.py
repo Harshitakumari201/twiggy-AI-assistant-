@@ -110,3 +110,18 @@ async def test_cancel_order_state_machine(test_db: AsyncSession) -> None:
     with pytest.raises(GuardrailError) as exc_info:
         await commerce.cancel_order(test_db, user, order_id=placed2.order.id)
     assert exc_info.value.code == "CANNOT_CANCEL"
+
+
+def test_serverless_elapsed_time_status_progression() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.services.simulator import compute_simulated_status
+
+    base = datetime(2026, 12, 27, 12, 0, 0, tzinfo=UTC)
+    assert compute_simulated_status("PLACED", base, now=base + timedelta(seconds=5), step_seconds=25) == "PLACED"
+    assert compute_simulated_status("PLACED", base, now=base + timedelta(seconds=26), step_seconds=25) == "ACCEPTED"
+    assert compute_simulated_status("PLACED", base, now=base + timedelta(seconds=55), step_seconds=25) == "PREPARING"
+    assert compute_simulated_status("PLACED", base, now=base + timedelta(seconds=80), step_seconds=25) == "OUT_FOR_DELIVERY"
+    assert compute_simulated_status("PLACED", base, now=base + timedelta(seconds=120), step_seconds=25) == "DELIVERED"
+    # Cancelled orders must never advance
+    assert compute_simulated_status("CANCELLED", base, now=base + timedelta(hours=1), step_seconds=25) == "CANCELLED"

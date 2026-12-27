@@ -331,29 +331,50 @@ export function subscribeOrderStream(
 ): () => void {
   const controller = new AbortController()
   const token = getStoredToken()
+  let lastSeenStatus: string | null = null
+
+  const emitIfNew = (ev: OrderStatusEvent) => {
+    if (ev.status !== lastSeenStatus) {
+      lastSeenStatus = ev.status
+      onStatus(ev)
+    }
+  }
 
   void (async () => {
-    try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/stream`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        signal: controller.signal,
-      })
-      if (!res.ok) return
-      await consumeSSE(
-        res,
-        (event, data) => {
-          if (event === 'status') {
-            try {
-              onStatus(JSON.parse(data) as OrderStatusEvent)
-            } catch {
-              // ignore malformed frame
-            }
-          }
-        },
-        controller.signal,
-      )
-    } catch {
-      // stream aborted or closed
+    // Reconnect gently if a serverless SSE connection closes before terminal status
+    while (!controller.signal.aborted) {
+      let reachedTerminal = false
+      try {
+        const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/stream`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal: controller.signal,
+        })
+        if (res.ok) {
+          await consumeSSE(
+            res,
+            (event, data) => {
+              if (event === 'status') {
+                try {
+                  const parsed = JSON.parse(data) as OrderStatusEvent
+                  emitIfNew(parsed)
+                  if (parsed.status === 'DELIVERED' || parsed.status === 'CANCELLED') {
+                    reachedTerminal = true
+                  }
+                } catch {
+                  // ignore malformed frame
+                }
+              }
+            },
+            controller.signal,
+          )
+        }
+      } catch {
+        if (controller.signal.aborted) return
+      }
+
+      if (reachedTerminal || controller.signal.aborted) return
+      // Brief pause before reconnecting to serverless SSE window
+      await new Promise((r) => window.setTimeout(r, 3000))
     }
   })()
 

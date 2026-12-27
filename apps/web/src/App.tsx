@@ -166,7 +166,7 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null)
   const orderTrackerRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
-  const lastAnnouncedStatus = useRef<Record<string, OrderStatus>>({})
+  const announcedOrderEvents = useRef<Set<string>>(new Set())
   const voice = useVoice()
   const voiceReplyRef = useRef(false)
   voiceReplyRef.current = voice.voiceReplyEnabled
@@ -188,9 +188,9 @@ export default function App() {
     setActiveOrderId(orderList[0]?.id ?? null)
     setPreferences(prefs)
     setThreads(threadList.threads)
-    lastAnnouncedStatus.current = {}
+    announcedOrderEvents.current = new Set()
     for (const o of orderList) {
-      lastAnnouncedStatus.current[o.id] = o.status
+      announcedOrderEvents.current.add(`${o.id}:${o.status}`)
     }
     // Restore persisted LangGraph conversation history for this user across refreshes
     const uid = activeUserId ?? user?.id
@@ -259,13 +259,13 @@ export default function App() {
         ),
       )
 
-      const prevStatus = lastAnnouncedStatus.current[ev.order_id]
-      if (prevStatus && prevStatus !== ev.status) {
-        lastAnnouncedStatus.current[ev.order_id] = ev.status
+      const eventKey = `${ev.order_id}:${ev.status}`
+      if (!announcedOrderEvents.current.has(eventKey)) {
+        announcedOrderEvents.current.add(eventKey)
         setMessages((prev) => [
           ...prev,
           {
-            id: `st_${ev.order_id}_${ev.status}_${Date.now()}`,
+            id: `st_${ev.order_id}_${ev.status}`,
             role: 'status',
             content: `${STATUS_LABEL[ev.status]} (${formatShortOrderId(ev.order_id)} · ETA ${ev.eta_mins}m)`,
             orderStatus: ev.status,
@@ -273,8 +273,6 @@ export default function App() {
             timestamp: new Date().toISOString(),
           },
         ])
-      } else if (!prevStatus) {
-        lastAnnouncedStatus.current[ev.order_id] = ev.status
       }
     })
     return unsubscribe
@@ -473,7 +471,7 @@ export default function App() {
             setPreview(null)
           },
           onOrderPlaced: (order) => {
-            lastAnnouncedStatus.current[order.id] = order.status
+            announcedOrderEvents.current.add(`${order.id}:${order.status}`)
             setOrders((prev) => [order, ...prev.filter((o) => o.id !== order.id)])
             setActiveOrderId(order.id)
             setPreview(null)
@@ -568,7 +566,7 @@ export default function App() {
     setCartError(null)
     try {
       const res = await placeOrder(confirmationId, confirmHighValue)
-      lastAnnouncedStatus.current[res.order.id] = res.order.status
+      announcedOrderEvents.current.add(`${res.order.id}:${res.order.status}`)
       setOrders((prev) => [res.order, ...prev.filter((o) => o.id !== res.order.id)])
       setActiveOrderId(res.order.id)
       setPreview(null)
@@ -581,7 +579,7 @@ export default function App() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `st_${res.order.id}_PLACED_${Date.now()}`,
+          id: `st_${res.order.id}_PLACED`,
           role: 'status',
           content: `${STATUS_LABEL.PLACED} (${res.order.restaurant_name} · ₹${res.order.total_inr} · ETA ${res.order.eta_mins}m)`,
           orderStatus: 'PLACED',
@@ -601,7 +599,7 @@ export default function App() {
     try {
       const res = await cancelOrder(orderId)
       setOrders((prev) => prev.map((o) => (o.id === res.order.id ? res.order : o)))
-      lastAnnouncedStatus.current[res.order.id] = 'CANCELLED'
+      announcedOrderEvents.current.add(`${res.order.id}:CANCELLED`)
     } catch (err) {
       setCartError(err instanceof ApiError ? `${err.code}: ${err.message}` : 'Cancel failed')
     } finally {
