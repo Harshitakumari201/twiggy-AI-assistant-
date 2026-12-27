@@ -1149,7 +1149,7 @@ export default function App() {
             />
           )}
           <aside
-            className={`thin-scroll flex-col gap-4 overflow-y-auto bg-slate-50 p-4 ${
+            className={`thin-scroll flex-col gap-4 overflow-y-auto bg-slate-50 p-4 pb-8 ${
               mobileCartOpen
                 ? 'fixed inset-y-0 right-0 z-40 flex w-[340px] max-w-[90vw] shadow-2xl lg:static lg:z-auto lg:w-[360px] lg:shrink-0 lg:shadow-none'
                 : 'hidden w-[360px] shrink-0 lg:flex'
@@ -1192,12 +1192,12 @@ export default function App() {
         </main>
       )}
 
-      {/* Floating clickable live order status bubble (visible while an order is active) */}
+      {/* Floating clickable live order status bubble (positioned clear of Cancel Order & Send) */}
       {isActiveOrder && activeOrder && !mobileCartOpen && (
         <button
           type="button"
           onClick={handleOpenOrderBubble}
-          className="fixed bottom-20 right-4 z-20 inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-brand-500 to-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-brand-600/30 ring-2 ring-white transition hover:scale-[1.03] hover:from-brand-600 hover:to-brand-700 lg:bottom-5 lg:right-5"
+          className="fixed bottom-20 right-4 z-20 inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-brand-500 to-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg shadow-brand-600/30 ring-2 ring-white transition hover:scale-[1.03] hover:from-brand-600 hover:to-brand-700 lg:bottom-[84px] lg:right-[384px]"
           title="Click to view live order status"
         >
           <span className="relative flex h-2.5 w-2.5 shrink-0">
