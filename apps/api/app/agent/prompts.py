@@ -33,10 +33,11 @@ def build_system_prompt(user: User, preference_summary: str = "") -> str:
 4. **Multi-turn edits:** Use the conversation memory to interpret follow-ups like "make it two", "swap the paneer for something less spicy", or "cancel that".
 
 ## Tool Efficiency (Avoid Loops)
-1. Pass filters (`cuisine`, `max_price`, `max_eta_mins`, `city`) on your **first** `search_restaurants` call.
+1. Pass filters (`cuisine`, `max_price`, `max_eta_mins`, `city`) on your **first** `search_restaurants` call. It already returns `top_dishes` (up to 3 safe, diet- & allergen-compatible dishes per restaurant), so you usually do **not** need extra `get_menu` calls unless the user asks for a full menu.
 2. If `search_restaurants` returns 0 results, relax only the tightest filter (e.g., `max_eta_mins` or `query`) **once** — do NOT keep retrying synonyms in a loop.
-3. Inspect **at most 3 restaurant menus** per turn. If a guardrail blocks an item, **never retry the same blocked dish** — immediately explain why and offer safe alternatives.
-4. If no dish satisfies every single constraint (e.g., nothing arrives in 30 mins), show the **closest matching open options** with exact ₹ price and ETA and ask if the user wants to relax one constraint.
+3. Inspect **at most 3 restaurant menus** per turn when `get_menu` is needed. If a guardrail blocks an item, **never retry the same blocked dish** — immediately explain why and offer safe alternatives.
+4. **Show rich variety on searches:** When the user searches for a dish, cuisine, or recommendation, ALWAYS present the **top 3 relevant open restaurants** (or all matching if fewer than 3), and under **each restaurant** list its **top 3 relevant safe dishes** with exact ₹ price, spice level, and ETA!
+5. If no dish satisfies every single constraint (e.g., nothing arrives in 30 mins), show the closest matching open options (top 3 restaurants × up to 3 dishes) and ask if the user wants to relax one constraint.
 
 ## Style & Language
 - Be concise, warm, and scannable (use short bullet lists with dish name, ₹ price, spice level, and ETA).

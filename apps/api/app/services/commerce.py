@@ -292,29 +292,64 @@ async def search_restaurants(
         for row in stats_rows
     }
 
-    # Optional query matching against restaurant name, cuisine, or dish names
-    dish_match_rids: set[str] = set()
+    # Load dishes once for matching restaurants so we can attach top 3 relevant safe dishes per restaurant
+    all_dishes_stmt = select(Dish).where(Dish.restaurant_id.in_(rest_ids)).order_by(Dish.rating.desc(), Dish.price.asc())
+    all_rest_dishes = (await db.execute(all_dishes_stmt)).scalars().all()
+    dishes_by_rest: dict[str, list[Dish]] = {}
+    for d in all_rest_dishes:
+        dishes_by_rest.setdefault(d.restaurant_id, []).append(d)
+
+    # Optional query matching against restaurant name, cuisine, description, or dish names
     q_lower = query.strip().lower() if query and query.strip() else None
-    if q_lower:
-        dish_match_stmt = select(Dish.restaurant_id).where(
-            Dish.restaurant_id.in_(rest_ids),
-            func.lower(Dish.name).contains(q_lower),
-        )
-        dish_match_rids = set((await db.execute(dish_match_stmt)).scalars().all())
 
     results: list[RestaurantDTO] = []
     for rest in restaurants:
+        rest_dishes = dishes_by_rest.get(rest.id, [])
+        matching_query_dishes = (
+            [d for d in rest_dishes if q_lower in d.name.lower()] if q_lower else rest_dishes
+        )
         if q_lower:
             haystack = f"{rest.name} {rest.cuisine} {rest.description}".lower()
-            if q_lower not in haystack and rest.id not in dish_match_rids:
+            if q_lower not in haystack and not matching_query_dishes:
                 continue
+
+        # Prefer safe dishes matching the user's diet, allergens, query, and max_price
+        safe_pool = [
+            d
+            for d in rest_dishes
+            if is_dish_allowed_for_diet(user.diet, d.veg_type, d.jain_friendly)
+            and not find_allergen_conflicts(user.allergens, d.allergens)
+            and (max_price is None or d.price <= max_price)
+        ]
+        if q_lower:
+            q_safe = [d for d in safe_pool if q_lower in d.name.lower()]
+            other_safe = [d for d in safe_pool if q_lower not in d.name.lower()]
+            top_candidates = (q_safe + other_safe)[:3]
+        else:
+            top_candidates = safe_pool[:3]
+
         max_prep, min_price, avg_price = stats_map.get(rest.id, (20, 0, 0))
         dto = _serialize_restaurant(rest, user, max_prep=max_prep, min_price=min_price, avg_price=avg_price)
+        dto.top_dishes = [_serialize_dish(d, user) for d in top_candidates]
+
         if max_price is not None and min_price > max_price:
             continue
         if max_eta_mins is not None and dto.eta_mins is not None and dto.eta_mins > max_eta_mins:
             continue
         results.append(dto)
+
+    # Sort open restaurants first, prioritizing ones with safe query-matching dishes and higher rating
+    if q_lower:
+        results.sort(
+            key=lambda r: (
+                r.is_open,
+                any(q_lower in d.name.lower() for d in r.top_dishes),
+                r.rating,
+            ),
+            reverse=True,
+        )
+    else:
+        results.sort(key=lambda r: (r.is_open, r.rating), reverse=True)
 
     return SearchRestaurantsOutput(restaurants=results, total=len(results), user_city=user.city)
 

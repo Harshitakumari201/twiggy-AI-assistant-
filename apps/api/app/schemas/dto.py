@@ -92,6 +92,21 @@ class EvalTokenResponse(BaseModel):
 # --- Catalog ---
 
 
+class DishDTO(BaseModel):
+    id: str
+    restaurant_id: str
+    name: str
+    veg_type: VegType
+    jain_friendly: bool
+    spice_level: int = Field(ge=0, le=5)
+    allergens: list[str]
+    price: int
+    prep_minutes: int
+    rating: float
+    diet_compatible: bool = True
+    allergen_conflicts: list[str] = Field(default_factory=list)
+
+
 class RestaurantDTO(BaseModel):
     id: str
     name: str
@@ -109,21 +124,7 @@ class RestaurantDTO(BaseModel):
     min_dish_price: int | None = None
     avg_dish_price: int | None = None
     injection_detected: bool = False
-
-
-class DishDTO(BaseModel):
-    id: str
-    restaurant_id: str
-    name: str
-    veg_type: VegType
-    jain_friendly: bool
-    spice_level: int = Field(ge=0, le=5)
-    allergens: list[str]
-    price: int
-    prep_minutes: int
-    rating: float
-    diet_compatible: bool = True
-    allergen_conflicts: list[str] = Field(default_factory=list)
+    top_dishes: list[DishDTO] = Field(default_factory=list)
 
 
 class SearchRestaurantsInput(BaseModel):
